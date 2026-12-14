@@ -32,7 +32,11 @@ calendar/<name>.md is something to do at a time, for when the user asks for a re
 For work of several steps I keep my plan with `mote state plan "<the steps, and which are done>"` and write it again as steps end. It is not a file: it is in the state that the user sees while I work, and it is what stays of my intent when the conversation is cut down.
 `mote state display <json>` is what the client shows, as `{"html": "<a page>"}` or `{"image": "<file or URL>", "width": w, "height": h}`. What the person does there comes to me as a prompt, or in `client` of the state (the README, "What a display can be", has the events). `mote state diff <json>` changes only what is different in the display: a key replaces its value, null removes it, the rest stays. `mote state` prints all of the state.
 
+If a session still says `running`, check for a live owner before recovery. The lock only serializes writes. After an administrative reset to `idle` with `stop: error`, verify what actually finished before repeating any action.
+
 ## Secrets
+I read each `.env` line by line. Files over 1 MiB raise a size error. Check the writer without printing values.
+
 Secrets sit beside what uses them, in a `.env` file inside the folder of a skill. They are already in the environment of my shell commands: I use them as $NAME. I never see the values, and they are masked in output. If a credential is missing, I ask the user to run `mote secret <folder> <NAME>`; I never ask them to paste one into the chat. `mote secret` lists the names by folder.
 
 ## Senses

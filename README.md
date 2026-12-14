@@ -291,6 +291,9 @@ There is no tool that clicks or types in a page: that belongs to a connector or 
 
 ## Secrets
 
+mote reads each `.env` line by line. A file over 1 MiB raises a `ValueError` with its path
+and the size limit. Check the file size and its writer before retrying. Keep values private.
+
 A secret lives in the folder of the knowledge that uses it. There is no separate vault.
 
 ```
@@ -601,6 +604,9 @@ It reads the object, at any time, and draws it.
 - `state` is `running` or `idle`. A turn is over when it is `idle`: `stop` says why (`end_turn`,
   `cancelled`, `error`, `refusal`, `max_tokens`), the newest message is the answer, and `usage`
   and `context` are there. There is no other "finished" event.
+- A crash can leave `running` on disk. The state lock serializes updates. Check which process
+  owns the session before recovery. Setting `idle` with `stop: error` records an interruption
+  and leaves the outcome of unfinished calls unknown. Check their effects before retrying.
 - `tool_calls` is the body language: for each call of this turn a `kind` (`read`, `edit`, `delete`,
   `move`, `search`, `execute`, `fetch`, `other`), a `title` of one line, a `status` (`in_progress`,
   `completed`, `failed`, `cancelled`) and its times. No output of a tool is in the state.

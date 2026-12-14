@@ -136,6 +136,19 @@ class SecretsInFolders(unittest.TestCase):
     def sh(self, c, cmd):
         return tools.run("bash", {"cmd": cmd}, c)[0]
 
+    def test_parse_env_size_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / ".env"
+            self.assertEqual(secrets.parse(path), {})
+            data = b"# comment\nexport KEY='a=b'\n"
+            path.write_bytes(data.ljust(1024 * 1024, b" "))
+            with unittest.mock.patch.object(Path, "read_text", side_effect=AssertionError):
+                self.assertEqual(secrets.parse(path), {"KEY": "a=b"})
+            with path.open("ab") as handle:
+                handle.write(b"\n")
+            with self.assertRaisesRegex(ValueError, "larger than 1048576 bytes"):
+                secrets.parse(path)
+
     def test_every_folder_gives_its_secrets_to_the_shell(self):
         c = self.ctx()  # no read call needed: grep, cat or recall all work
         self.assertEqual(self.sh(c, 'echo "${ROOT_KEY:+root} ${GH_TOKEN:+have} ${GH_ADMIN:+have}"'), "root have have")

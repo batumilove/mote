@@ -16,6 +16,7 @@ from .home import HOME, config
 
 PROVIDER = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "MOTE_KEY")  # the harness's own credentials stay with the harness
 SENSITIVE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL", re.I)
+MAX_FILE = 1024 * 1024  # an env file is configuration, not an unbounded data stream
 
 
 def harness():
@@ -25,19 +26,22 @@ def harness():
 
 
 def parse(path):
+    """Read one env file a line at a time, rejecting an oversized file before it can exhaust memory."""
     found = {}
     try:
-        lines = Path(path).read_text().splitlines()
+        with Path(path).open() as handle:
+            if os.fstat(handle.fileno()).st_size > MAX_FILE:
+                raise ValueError(f"{path}: secrets file is larger than {MAX_FILE} bytes")
+            for line in handle:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    name, value = line.split("=", 1)
+                    value = value.strip()
+                    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                        value = value[1:-1]
+                    found[name.strip().removeprefix("export ").strip()] = value
     except OSError:
-        return found
-    for line in lines:
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            name, value = line.split("=", 1)
-            value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                value = value[1:-1]
-            found[name.strip().removeprefix("export ").strip()] = value
+        return {}
     return found
 
 
