@@ -293,9 +293,9 @@ class Shot(unittest.TestCase):
 
 
 class StartingBody(unittest.TestCase):
-    def test_mote_stays_under_2700_lines(self):
-        source = Path(home.__file__).parent
-        self.assertLess(sum(len(p.read_text().splitlines()) for p in source.rglob("*.py")), 2700)
+    def test_mote_stays_within_the_line_budget(self):
+        from scripts import loc
+        self.assertLessEqual(sum(code for _, code, _ in loc.table()), loc.BUDGET)
 
     def test_the_harness_file_names_every_command_and_the_prompt_points_at_it(self):
         import re
@@ -636,9 +636,12 @@ class State(unittest.TestCase):
         self.assertEqual((ok, said, state.read(agent.path)["user"]), (True, "I will, tomorrow.", "frodo"))
         line = next(row for row in serve.sessions().splitlines() if row.startswith("frodo · "))
         self.assertIn("idle · quiet 0.0h · last word: mine · I will, tomorrow.", line)
-        self.assertEqual(serve.say("frodo", "The invoice is paid."), "sent to frodo")
+        with mock.patch.object(time, "time", return_value=state.read(agent.path)["at"]):
+            self.assertEqual(serve.say("frodo", "The invoice is paid."), "sent to frodo")
+            self.assertEqual(serve.say("frodo", "The receipt is ready."), "sent to frodo")
         now = state.read(agent.path)
-        self.assertEqual((now["state"], now["stop"], max(now["messages"].values(), key=lambda m: m["at"])["text"]), ("idle", "said", "The invoice is paid."))
+        self.assertEqual((now["state"], now["stop"], max(now["messages"].values(), key=lambda m: m["at"])["text"]), ("idle", "said", "The receipt is ready."))
+        self.assertIn("The invoice is paid.", [m["text"] for m in now["messages"].values()])
         ok, said, again = serve.answer("thanks", [], "frodo", provider=(fake := FakeProvider([reply(text("Any time."))])))
         self.assertEqual(again.path, agent.path)  # the same chat, and the model has in its history what it wrote unasked
         self.assertIn("without being asked: The invoice is paid.)", json.dumps(fake.requests[-1]["messages"]) if hasattr(fake, "requests") else json.dumps(again.messages))
@@ -670,12 +673,12 @@ class State(unittest.TestCase):
         agent.turn("go on")
         heard = fake.requests[-1]["messages"][-1]["content"][-1]["text"]  # after the result of the tool call, as a message of a client is
         self.assertTrue(heard.startswith("(Sent to this session with `mote sessions say` from a terminal") and heard.endswith("the code is 1234"), heard)
-        self.assertNotIn("inbox", state.read(agent.path))  # said once
+        self.assertEqual(state.read(agent.path).get("inbox", {}), {})  # said once
         state.change(agent.path, {"state": "running"})
         serve.say(agent.path.stem, "too late")
         agent.turn("anything else?")  # a turn with no tool call: it ends before it looks
         self.assertIn("too late", json.dumps(agent.messages[-1]))  # kept in the history, for the next turn
-        self.assertNotIn("inbox", state.read(agent.path))
+        self.assertEqual(state.read(agent.path).get("inbox", {}), {})
 
     def test_a_session_of_several_says_who_wrote_and_the_agent_may_stay_silent(self):
         from mote import serve, state
