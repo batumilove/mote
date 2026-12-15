@@ -136,6 +136,13 @@ class SecretsInFolders(unittest.TestCase):
     def sh(self, c, cmd):
         return tools.run("bash", {"cmd": cmd}, c)[0]
 
+    def test_parse_streams_blank_lines(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / ".env"
+            path.write_text("A=first\n" + "\n" * 10000 + "# comment\u2028export B='two=2'")
+            with unittest.mock.patch.object(Path, "read_text", side_effect=AssertionError):
+                self.assertEqual(secrets.parse(path), {"A": "first", "B": "two=2"})
+
     def test_every_folder_gives_its_secrets_to_the_shell(self):
         c = self.ctx()  # no read call needed: grep, cat or recall all work
         self.assertEqual(self.sh(c, 'echo "${ROOT_KEY:+root} ${GH_TOKEN:+have} ${GH_ADMIN:+have}"'), "root have have")

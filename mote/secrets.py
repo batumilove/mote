@@ -27,17 +27,18 @@ def harness():
 def parse(path):
     found = {}
     try:
-        lines = Path(path).read_text().splitlines()
+        with Path(path).open() as lines:
+            for raw in lines:
+                for line in raw.splitlines():  # keep the other line boundaries splitlines recognizes
+                    line = line.strip()
+                    if line and not line.startswith("#") and "=" in line:
+                        name, value = line.split("=", 1)
+                        value = value.strip()
+                        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                            value = value[1:-1]
+                        found[name.strip().removeprefix("export ").strip()] = value
     except OSError:
-        return found
-    for line in lines:
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            name, value = line.split("=", 1)
-            value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                value = value[1:-1]
-            found[name.strip().removeprefix("export ").strip()] = value
+        return {}
     return found
 
 
