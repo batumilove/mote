@@ -16,6 +16,7 @@ import os
 import re
 import time
 import urllib.request
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 
 from . import home, secrets, state, tools
@@ -106,10 +107,27 @@ def claim(now):
         fcntl.flock(lock, fcntl.LOCK_EX)
         for at, name, keys, prompt, _ in events(now):
             if at and at <= now:
-                (RAN / name).touch()
+                running = nullcontext()
+                if keys.get("overlap") == "wait":
+                    running = (RAN / name).open("a")
+                    try:
+                        fcntl.flock(running, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        running.close()
+                        continue  # leave it due and take another event
+                else:
+                    (RAN / name).touch()
                 os.utime(RAN / name, (now.timestamp(), now.timestamp()))
-                return name, keys, prompt
+                return name, keys, prompt, running
     return None
+
+
+def due(now):
+    """Hold an optional per-event lock through the run and its delivery."""
+    while event := claim(now or datetime.now()):
+        name, keys, prompt, running = event
+        with running:
+            yield name, keys, prompt
 
 
 def perform(name, keys, prompt, provider=None):
@@ -151,8 +169,7 @@ def post(url, name, text):
 def run_due(now=None, provider=None, send=post, out=print):
     """Run each event that is due, one after another. Returns 1 if an event or a delivery failed, else 0."""
     code = 0
-    while event := claim(now or datetime.now()):
-        name, keys, prompt = event
+    for name, keys, prompt in due(now):
         started = time.time()
         try:
             ok, said, session = perform(name, keys, prompt, provider)
